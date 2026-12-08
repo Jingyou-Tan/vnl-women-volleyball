@@ -1,0 +1,274 @@
+---
+title: "Runs, Timeouts and Crunch Time: Testing Volleyball Folk Wisdom on 150,000 Rallies of the Women's Nations League"
+subtitle: "BIOS 611 Final Project"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    theme: flatly
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, fig.align = "center")
+suppressPackageStartupMessages(library(tidyverse))
+
+rd <- function(p) read_csv(p, show_col_types = FALSE)
+parse_log <- rd("data/clean/parse_log.csv")
+rally_log <- rd("data/clean/rally_log.csv")
+rf <- read_csv("data/clean/rally_features.csv", show_col_types = FALSE,
+               col_types = cols(match_no = col_character()))
+
+f1_out <- rd("results/fig1_outcomes.csv");  f1_sl <- rd("results/fig1_slopes.csv")
+f1_chk <- rd("results/fig1_checks.csv")
+f2_st  <- rd("results/fig2_streak_sideout.csv"); f2_runs <- rd("results/fig2_runs.csv")
+f2_chk <- rd("results/fig2_checks.csv")
+f3_eff <- rd("results/fig3_effect.csv");    f3_chk <- rd("results/fig3_checks.csv")
+f3_run <- rd("results/fig3_by_run.csv")
+f4_srv <- rd("results/fig4_serve_by_stage.csv"); f4_so <- rd("results/fig4_sideout_by_stage.csv")
+f4_chk <- rd("results/fig4_checks.csv")
+val <- rd("results/validation_boxscore.csv"); val_chk <- rd("results/validation_checks.csv")
+
+get <- function(tbl, pattern) tbl$value[str_detect(tbl$check, fixed(pattern))][1]
+f1 <- function(x) formatC(round(x, 1) + 0, format = "f", digits = 1)
+f2 <- function(x) formatC(round(x, 2) + 0, format = "f", digits = 2)
+pct <- function(x, d = 0) paste0(formatC(round(100 * x, d) + 0, format = "f", digits = d), "%")
+pts <- function(x, d = 1) paste0(ifelse(x >= 0, "+", "−"), formatC(abs(round(100 * x, d)), format = "f", digits = d))
+n_fmt <- function(x) format(round(x), big.mark = ",")
+n100 <- function(x, d = 1) formatC(abs(round(100 * x, d)), format = "f", digits = d)
+ci_pts <- function(lo, hi, d = 1) paste0("95% CI ", pts(lo, d), " to ", pts(hi, d))
+
+n_rallies <- nrow(rf)
+n_matches <- n_distinct(paste(rf$season, rf$match_no))
+n_sets <- n_distinct(paste(rf$season, rf$match_no, rf$set_no))
+so_rate <- mean(rf$side_out)
+
+out <- function(o, col = "side_out") f1_out[[col]][f1_out$outcome == o]
+sl <- function(pattern, col = "slope") f1_sl[[col]][str_detect(f1_sl$what, fixed(pattern))]
+
+st <- function(k, col) f2_st[[col]][f2_st$k == k]
+mom <- function(k) -(st(k, "diff") - st(k, "null_mean"))
+run <- function(L, col) f2_runs[[col]][f2_runs$L == L]
+
+eff <- function(k, col = "effect") f3_eff[[col]][f3_eff$k_label == k]
+srv <- function(stage, col) f4_srv[[col]][f4_srv$stage == stage]
+so4 <- function(stage, col) f4_so[[col]][f4_so$stage == stage]
+```
+
+# Question
+
+Every year the FIVB, volleyball's world federation, publishes a *VNL Technical and Data Report*. The 2024 and 2025 editions (written by Y. Zhechev) make four claims about what wins matches. All four are about **what happens from one rally to the next**:
+
+- **Serving.** "The Pearson correlation coefficient between ace-to-error ratio and final ranking was −0.71 for men and −0.66 for women", so "efficient serving is a major performance driver" (2025 report, pp. 42–43). The report reads the ace-to-error ratio as the balance of "risk and reward from the baseline".
+- **Momentum.** Medal-winning teams "regularly pieced together 4–6-point runs". In the women's VNL, the medal teams' longest runs averaged 4.5 points against 3 for the bottom teams. Teams that produce runs of four or more points "maintained control of sets and matches" (2025 report, pp. 37–38).
+- **Timeouts.** Coaches "intervened after three or four lost rallies", and "some research suggests timeouts are most effective when called after 1–3 lost rallies". Teams that used timeouts "reactively ... struggled to halt their opponents' momentum" (2025 report, p. 38).
+- **Crunch time.** Crunch time is the end of a tight set: after 20 points with a gap of 2 or less, and **super crunch** once a set goes past 25 (2024 report, p. 5). Gains in crunch-time efficiency were "directly associated with better final standings" for the women. The report concludes that "performance under pressure (Crunch) and limiting errors remain the decisive factors" (2025 report, pp. 32–33).
+
+The report's evidence is a correlation across the 16–18 teams of one season, or a few match examples. This cannot separate the claims from a simpler explanation: **better teams win more rallies**. Better teams will have longer runs, better serve ratios and better crunch-time numbers even if runs, serve risk and pressure play no special role. To test the claims we need to compare teams with *themselves*, rally by rally.
+
+We therefore built a rally-by-rally dataset of the women's VNL: every rally of every match from 2018 to 2026 (the 2020 edition was cancelled). Each rally records who served, who won it, the score, the line-ups, every touch, and any timeout called before it. We ask four questions, one per figure:
+
+| FIVB claim | Question we test | Figure |
+|---|---|---|
+| Serve efficiency drives success | Within the same team, do servers who miss more serves win more or fewer rallies on their serve? | 1 |
+| Long runs show momentum | Are runs longer, and harder to stop, than they would be if every rally were independent? | 2 |
+| Timeouts after 1–3 lost rallies work | After a timeout, does the receiving team win the next rally more often than in the same situation without one? | 3 |
+| Crunch time decides results | Do players play differently at crunch time, and are some teams reliably clutch? | 4 |
+
+The difficulty is the same in all four. The situations we compare are not random, so naive comparisons mislead. Long runs happen in lopsided matches, timeouts are called against good servers, and crunch time arrives only in close sets between similar teams. Each figure uses a design that compares like with like: the same server against her teammates, simulations that copy the real match-ups, or the same server earlier in the match. We report the sample size and the uncertainty for each result.
+
+# Data
+
+## Source
+
+All data come from the FIVB's **Volleyball Information System (VIS)**, the public web service behind the official live scores and match reports (`https://www.fivb.org/Vis2009/XmlRequest.asmx`). We used two requests:
+
+- `GetVolleyMatchList` gives the matches of each women's VNL tournament (VIS tournament numbers 1082, 1122, 1216, 1257, 1345, 1440, 1543 and 1662 for 2018–2026).
+- `GetVolleyLive` gives the full live record of one match as XML. Each rally contains the score after the rally, both teams' line-ups (position 1 is the server), each touch (player, skill, grade) and the events between rallies (timeouts, substitutions, video challenges).
+
+`scripts/00_download_vis.R` downloads the `r n_fmt(get(parse_log, "matches with a rally record"))` completed matches once (about 15 MB compressed) and stores them in `data/raw/vis/` with an MD5 manifest. These files are included in the project repository, so the report can be rebuilt without contacting the FIVB.
+
+The touch codes are not documented, so we decoded them by comparing one match (number 21553) with its official FIVB match report. Skills 1–6 are block, dig, reception, serve, set and attack. Grades 1–3 are excellent, error and point. With this coding, the team totals of attack points, block points, serves and aces for that match equal the official report.
+
+**Validation against an independent box score.** One match is a small check, so we compared all `r n_fmt(get(val_chk, "matches paired"))` matches of 2021–2026 with team box scores compiled independently by the public repository [volleyballdataroom/VNL](https://github.com/volleyballdataroom/VNL) (commit `347a62f`, files stored in `data/raw/boxscore/` with MD5 checksums). Matches were paired by season, the two teams and the date. In `r get(val_chk, "two teams' rows swapped")` matches the box score had the two teams' rows swapped, and we compared them the right way round. For each team in each match we compared six counts:
+
+```{r validation}
+val |>
+  transmute(Statistic = statistic, `Team-matches` = n_fmt(team_matches),
+            `Exactly equal` = pct(exact, 1), `Within 1` = pct(within_1, 1),
+            `Total (our parse)` = n_fmt(total_vis), `Total (box score)` = n_fmt(total_box)) |>
+  knitr::kable(caption = "Touch counts from our parse of the VIS records vs the independent box scores, 2021–2026 (results/validation_boxscore.csv; all differing rows are in results/validation_mismatches.csv).")
+```
+
+Season totals agree to within 0.5% for every statistic, and most team-matches agree exactly. The remaining differences are small (usually one touch) and go both ways. We could not trace their cause. Two possibilities are touches re-scored after a video challenge and later corrections to the official statistics, either of which one source may include and the other not. Our analyses depend on rally winners and on serve outcomes (aces and serve errors), and those agree in about 98–99% of team-matches.
+
+An example of a parsed rally:
+
+```{r example}
+a <- read_csv("data/clean/actions.csv", show_col_types = FALSE, n_max = 40,
+              col_types = cols(.default = col_character()))
+a |> filter(season == "2018", match_no == "8797", set_no == "1", rally == "2") |>
+  transmute(Touch = seq, Team = team, Skill = skill, Grade = coalesce(grade, "(none)")) |>
+  knitr::kable(caption = "Touches of rally 2, set 1, Thailand vs Netherlands, VNL 2018 (from data/clean/actions.csv).")
+```
+
+## Cleaning
+
+`scripts/01_parse_rallies.R` turns the XML into one row per rally and one row per touch. `scripts/02_rally_features.R` then builds the analysis table. The main steps are:
+
+1. **Video challenges.** When a challenge reverses a call, the record shows the score going back by one point for one team and forward by one for the other (for example, 10–8 → 9–9). We drop that record and give the previous rally to the other team. Records where the score does not change (replays) are not rallies and are dropped.
+2. **Server and receiver.** The team that won the previous rally serves. For the first rally of each set we use the recorded server.
+3. **Check every set.** After the corrections we rebuild each set's score from the rally winners. A set is kept only if the rebuilt score reaches the official final score and the first server is known.
+4. **Run length.** For each rally: how many rallies in a row the serving team has already won (its current run). This is 1 if it has just won the serve back.
+5. **Crunch time.** We use the FIVB definition: the leading team has at least 20 points (10 in set 5) and the gap is at most 2. **Super crunch** means the set has reached 24–24 (14–14 in set 5), so it will go past 25, which is the FIVB's "one or both teams are over 25" (2024 report, p. 5).
+6. **Serve outcome.** Ace, serve error, or in play. For serves in play we also record the reception grade (excellent, or no grade = ordinary). We use this only for matches where at least 90% of rallies have their touches recorded.
+
+```{r cleaning-table}
+rally_log |>
+  mutate(value = ifelse(value < 1, pct(value, 1), n_fmt(value))) |>
+  rename(Step = check, Count = value) |>
+  knitr::kable(caption = "Cleaning log (data/clean/rally_log.csv, written on every run).")
+```
+
+```{r checks}
+tibble(Check = c("Matches whose rebuilt set results equal the official result",
+                 "Rallies where the recorded server equals the winner of the previous rally"),
+       Result = c(paste0(n_fmt(get(parse_log, "matches whose parsed set result equals")), " of ",
+                         n_fmt(get(parse_log, "matches compared for set result"))),
+                  pct(get(parse_log, "share of rallies where recorded server"), 1))) |>
+  knitr::kable(caption = "Two checks of the parsed data (data/clean/parse_log.csv).")
+```
+
+The final table has **`r n_fmt(n_rallies)` rallies** in `r n_fmt(n_sets)` sets of `r n_fmt(n_matches)` matches. Fewer than 1% of sets were dropped. `r get(parse_log, "matches with a rally record") - n_matches` matches (all from 2018–2019) are missing entirely: their records contain no touches, so the first server of each set is unknown. These account for most of the dropped sets.
+
+```{r by-season}
+rf |>
+  group_by(Season = season) |>
+  summarise(Matches = n_distinct(match_no), Sets = n_distinct(paste(match_no, set_no)),
+            Rallies = n(), `Side-out rate` = pct(mean(side_out), 1),
+            `Timeouts` = sum(timeout_receiver | timeout_server)) |>
+  mutate(across(c(Rallies), n_fmt)) |>
+  knitr::kable(caption = "Rallies per season after cleaning. Side-out = the receiving team wins the rally.")
+```
+
+One fact drives everything below. **The receiving team wins about `r pct(so_rate)` of rallies**, so in volleyball it is an advantage to receive. A team that wins a rally has to serve next, and it will probably lose that next rally. A "run" of points is therefore a run of rallies won *while serving*.
+
+# Figure 1: Is it worth serving tough?
+
+**Question.** A tough serve can end the rally at once (an ace) or ruin the opponent's first pass, but it also risks a serve error, which hands over the point for nothing. Is the trade worth it?
+
+**How we analyzed it.**
+
+- Panel A splits the `r n_fmt(get(f1_chk, "serves with a known first contact"))` serves by their first contact and shows how often the receiving team then wins the rally.
+- Panels B–C compare servers **with their own teammates in the same season**, so that team quality, blocking and defence are the same. We use the `r n_fmt(get(f1_chk, "servers (server-seasons)"))` server-seasons with at least 60 serves in `r n_fmt(get(f1_chk, "team-seasons"))` team-seasons with three or more such servers. For each server we compute her serve error rate and the share of rallies her team wins when she serves, both as differences from the team average.
+- **The trap.** Serve errors are themselves lost rallies, so a server who happens to miss a few more serves will automatically win fewer rallies. This makes "more errors, fewer wins" look true even if aggression has no effect. To remove this link, we split each server's serves at random into two halves. We measure her error rate in one half and her results in the other half, then swap the halves and average (cross-fitting). An error rate measured on half the serves is noisy, so we divide the slope by the split-half reliability of the error rate (`r f2(get(f1_chk, "split-half reliability"))`).
+- 95% CIs come from a bootstrap over team-seasons.
+
+```{r fig1, out.width = "100%"}
+knitr::include_graphics("figures/fig1_serve.png")
+```
+
+**What we found.**
+
+- The first contact sets the price of the rally (panel A). After an excellent reception the receiving team wins `r pct(out("Excellent reception"))` of rallies, and after an ordinary one only `r pct(out("Ordinary reception"))`. Aces (`r pct(out("Ace", "share"))` of serves) and serve errors (`r pct(out("Serve error", "share"))`) end the rally at once.
+- So a tough serve does two good things: it wins aces, and it turns some excellent receptions into ordinary ones, which cuts the receiving team's chance by about `r round(100 * (out("Excellent reception") - out("Ordinary reception")))` points.
+- Within the same team, servers who miss more do serve more aggressively (panel C). For every extra serve error per 100 serves, a server hits `r f2(sl("Aces"))` more aces per 100 serves (95% CI `r f2(sl("Aces", "lo"))` to `r f2(sl("Aces", "hi"))`). The opponent's excellent-reception rate on her serves that stay in play is `r f2(-sl("excellent"))` points lower (`r f2(-sl("excellent", "hi"))` to `r f2(-sl("excellent", "lo"))`). We count receptions only among serves in play, so that an error is not counted again as a missing reception.
+- These gains do not quite pay for the error. **Each extra serve error costs `r f2(-sl("Rallies won"))` rallies won on serve** (95% CI `r f2(-sl("Rallies won", "hi"))` to `r f2(-sl("Rallies won", "lo"))`). In other words, tough serving gives back about `r pct(1 + sl("Rallies won"))` of what each error costs.
+
+**What this comparison can tell us.** Aggressive serving is close to break-even: most of each error is earned back through aces and weaker passing, but not all of it. This is why a simple error count misleads. A server with many errors is not necessarily a bad server. The FIVB's ace-to-error ratio counts both sides of the trade, but it leaves out a large and less visible benefit of a tough serve, the damaged reception. Its correlation of −0.66 with final rank therefore does not show that serving style drives success. Within a team, a server who takes more risk wins only slightly fewer rallies on her serve, so a team's ratio probably reflects how good the team is at least as much as how it serves. This is an observational comparison between players: servers with more errors may also differ in other ways (for example, jump servers vs float servers). It describes what the trade looks like in the VNL today, not what would happen if one player changed her serve.
+
+# Figure 2: Is there momentum?
+
+**Question.** Is a team that has won several rallies in a row more likely to win the next one, beyond what the two teams' strength predicts?
+
+**How we analyzed it.**
+
+- The naive check compares the side-out rate after a run of k points with the overall rate. It is biased, because long runs happen mostly in lopsided matches, where the receiving team is weak anyway.
+- So we compare the real side-out rate after a run of k with an **expected rate from the match-up alone**: the receiving team's side-out rate in the same match.
+- Even this comparison has a known bias (streak statistics computed inside a finite sequence are biased; see Miller and Sanjurjo, 2018). We therefore build a **null world without momentum**. We simulated every one of the `r n_fmt(get(f2_chk, "sets"))` sets 500 times, with the same teams, the same first server and the real scoring rules, but with every rally independent. The receiving team's side-out probability is its rate in that set, shrunk towards its match rate, so that teams can be better in some sets than others. The simulated matches are analysed exactly like the real ones, so the null world has the same bias. The **momentum effect** is the real (observed − expected) minus the simulated average, and the grey bands show the range of that effect when there is no momentum.
+- We also checked whether some servers within a team are much harder to side out against than others. They are not: the spread between servers is no larger than chance.
+
+```{r fig2, out.width = "100%"}
+knitr::include_graphics("figures/fig2_momentum.png")
+```
+
+**What we found.**
+
+- **Runs are exactly as long as chance predicts** (panel A). The real data contain `r n_fmt(run(4, "real"))` runs of 4+ points, and the simulation without momentum gives `r n_fmt(run(4, "sim_mean"))` (95% range `r n_fmt(run(4, "sim_lo"))`–`r n_fmt(run(4, "sim_hi"))`). The figures for 6+ points are `r n_fmt(run(6, "real"))` vs `r n_fmt(run(6, "sim_mean"))`.
+- Long runs *are* harder to stop (panel B). The receiving team's side-out rate falls from `r pct(st(1, "observed"))` after a 1-point run to `r pct(st(6, "observed"))` after 6+ points. But the match-up alone predicts almost the same fall (`r pct(st(1, "expected"))` to `r pct(st(6, "expected"))`), because long runs happen when a strong team is serving against a weak one.
+- What is left after comparing with the null world is small (panel C). After runs of 2–5 points, the team on the run wins `r pts(mom(2))` to `r pts(mom(5))` extra rallies per 100, mostly inside or near the no-momentum band. The pooled excess over runs of 2+ points is just outside the band. Only the rare 6+ runs (`r n_fmt(st(6, "n"))` rallies) show a clearer `r pts(mom(6))`. Right after winning the serve back (a 1-point run), the team wins slightly *less* often than expected (`r pts(mom(1))`).
+
+**What this comparison can tell us.** Stronger teams should have longer runs, as the FIVB observed for the medal teams, but panel A shows that independent rallies already produce exactly the runs we see. Most of what looks like momentum is selection: a team gets long runs because it is better in that match, not because the run itself makes it better. There may be a real effect, but it is less than one rally in 100 for typical runs. That is far too small to see during a match or to plan around. With `r n_fmt(n_rallies)` rallies we can detect effects this small, but we cannot tell whether the excess after very long runs is psychological, or comes from something our null world leaves out (a substitution or line-up change in the middle of a set, for example).
+
+# Figure 3: Do timeouts stop a run?
+
+**Question.** When the opponent is on a run, coaches call a timeout. Does the team that called it win the next rally more often than it would have without the timeout?
+
+**How we analyzed it.**
+
+- Timeouts are not random. Panel A shows when they are called: almost never after one lost rally, and in about a fifth of situations after 3–4 lost rallies. So we compare a timeout rally only with non-timeout rallies after a run of the **same length k**.
+- Timeouts may also be called against tougher servers. For every rally we compute an **expected side-out rate**: how often this receiving team sided out against **this same server** in her other service turns of the same match. We leave out her current turn, because that turn *is* the run.
+- The timeout effect is (real − expected after a timeout) − (real − expected without one), within each k and pooled over k (weighted by the number of timeouts). The expected rate is slightly too high for everyone (rallies from long service turns are over-represented), but this bias is the same with and without a timeout, so the difference removes it.
+- As a second method, we fit a regression of side-out on timeout. It includes a fixed effect for every (match, receiving team, server), so the timeout is compared only against the same server in the same match. It also controls for run length and crunch stage.
+- 95% CIs come from a bootstrap over matches.
+
+```{r fig3, out.width = "100%"}
+knitr::include_graphics("figures/fig3_timeouts.png")
+```
+
+**What we found.**
+
+- There were `r n_fmt(get(f3_chk, "timeouts by the receiving team"))` timeouts by the receiving team, out of `r n_fmt(get(f3_chk, "rallies after a run"))` rallies served by a team on a run of 1+ points. Before any adjustment, the receiving team won `r pct(get(f3_chk, "raw side-out after timeout"), 1)` of rallies right after its timeout and `r pct(get(f3_chk, "raw side-out without timeout"), 1)` otherwise.
+- After adjustment, **the timeout effect is `r pts(eff("All runs"))` points per 100 rallies** (`r ci_pts(eff("All runs", "effect_lo"), eff("All runs", "effect_hi"))`). The fixed-effect regression agrees: `r pts(get(f3_chk, "fixed-effect estimate"))` (`r ci_pts(get(f3_chk, "fixed-effect 2.5%"), get(f3_chk, "fixed-effect 97.5%"))`).
+- No run length shows a clear effect (panel C). The intervals for single k are wider, but every one includes zero.
+
+**What this comparison can tell us.** Coaches behave as the FIVB describes, with most timeouts after three or four lost rallies (panel A). But a timeout does not help the next rally, and timeouts after 1–3 lost rallies are no more effective than later ones. The confidence interval rules out effects larger than about one rally in 100, in either direction. This agrees with Figure 2: if runs are not "hot", there is nothing for a timeout to cool down. Timeouts may still be useful for other reasons, for example to change tactics or to rest, but those effects would have to show up after more than one rally, which we did not test. Coaches choose when to call a timeout, so a hidden reason (such as seeing that their own team is tired) could bias the comparison. We think this is unlikely to hide a large benefit, because such reasons would make timeout rallies harder, not easier, and the observed difference is close to zero.
+
+# Figure 4: Is crunch time different?
+
+**Question.** Do players play differently at the end of a tight set, and do some teams win more of these moments than their strength predicts?
+
+**How we analyzed it.**
+
+- Panel A, servers. Crunch serves come from whoever happens to be serving at 20-all, so we compare each **server with herself**: her error and ace rates at crunch time minus her rates in the rest of the set in the same season.
+- Panel B, rallies. We compare the real side-out rate at crunch time with the rate expected from the same two teams in the rest of the match.
+- Panel C, teams. A team's **clutch score** in a season is the number of crunch rallies it won, per 100, above what its own rates in the rest of the same matches predict. If clutch is a real team skill, it should carry over from one season to the next. We correlate consecutive seasons for the `r n_fmt(get(f4_chk, "consecutive-season pairs"))` team pairs. As a contrast, we do the same with each team's overall rate of rallies won.
+- CIs come from a bootstrap over matches (A, B) and over team pairs (C).
+
+```{r fig4, out.width = "100%"}
+knitr::include_graphics("figures/fig4_crunch.png")
+```
+
+**What we found.**
+
+- **Servers play it safe** (panel A). Compared with themselves earlier in the set, servers miss `r n100(srv("Crunch", "error_within"))` fewer serves per 100 at crunch time and `r n100(srv("Super crunch", "error_within"))` fewer at super crunch. They also hit `r n100(srv("Crunch", "ace_within"))` and `r n100(srv("Super crunch", "ace_within"))` fewer aces per 100 serves. The raw serve error rate falls from `r pct(srv("Rest of set", "error_raw"), 1)` to `r pct(srv("Super crunch", "error_raw"), 1)`.
+- **The rally outcome does not change** (panel B). The side-out rate at crunch time is `r pct(so4("Crunch", "observed"), 1)` against an expected `r pct(so4("Crunch", "expected"), 1)` (difference `r pts(so4("Crunch", "excess"))` per 100, `r ci_pts(so4("Crunch", "excess_lo"), so4("Crunch", "excess_hi"))`). Fewer errors and fewer aces cancel out, as Figure 1 would predict.
+- **Clutch does not carry over** (panel C). The correlation of team clutch scores between consecutive seasons is `r f2(get(f4_chk, "clutch correlation"))` (95% CI `r sub("-", "\u2212", f2(get(f4_chk, "clutch corr 2.5%")))` to `r f2(get(f4_chk, "clutch corr 97.5%"))`). The overall rally-win rate carries over strongly (r = `r f2(get(f4_chk, "overall point-rate correlation"))`). About `r pct(get(f4_chk, "share of clutch variance expected"))` of the spread in clutch scores is what chance alone would produce with these sample sizes.
+
+**What this comparison can tell us.** The FIVB report itself calls crunch-time attack efficiency "the most volatile" of its indicators (2025 report, p. 33), which fits our finding that crunch-time performance is mostly noise. Pressure is real in one sense: servers clearly change their behaviour. But the change does not change who wins the rally, and teams that did well at crunch time one season are not reliably better the next. Being strong overall is what wins tight sets. Two limits apply. Teams change rosters between seasons, so a clutch quality tied to specific players could fade. A team plays only about 100 crunch rallies a season, so a small true clutch effect could still be hidden by noise.
+
+# Conclusions
+
+Rally-by-rally data let us test beliefs that season totals cannot reach. Across `r n_fmt(n_rallies)` rallies of the women's VNL:
+
+Each conclusion answers one FIVB claim:
+
+1. **Serving tough is roughly break-even** (FIVB: serve efficiency drives success). Each extra serve error is mostly paid back by aces and worse passing, but not fully (about `r f2(-sl("Rallies won"))` rallies lost per extra error). Error counts alone misjudge servers.
+2. **Momentum is mostly an illusion of selection** (FIVB: medal teams build long runs). Runs are as long as independent rallies predict once we account for who is playing. Any real effect is under one rally per 100 for typical runs.
+3. **Timeouts do not stop runs** (FIVB: timeouts work best after 1–3 lost rallies). After adjustment the effect on the next rally is `r pts(eff("All runs"))` per 100, with a CI that rules out effects larger than about one rally per 100.
+4. **Crunch time changes behaviour, not outcomes** (FIVB: performance under pressure is decisive). Servers become more careful, but rally outcomes match expectations, and team clutch performance does not repeat from season to season.
+
+The common lesson is methodological. In each case a simple comparison would have suggested an effect: runs get harder to stop, timeout rallies look different, serve errors seem costly. In each case the effect almost disappeared once the comparison held the teams and players fixed.
+
+**Limitations.** All four analyses are observational. The touch grades come from the FIVB scorers and only separate "excellent" from other receptions. We study only the women's VNL, and the men's game (with harder serves) could differ. We test effects on the next rally, or within a season, not long-term tactical effects.
+
+# Reproducibility
+
+`make` inside the project's Docker image rebuilds everything from the raw records, which are included in the repository (`data/raw/`). `make clean` removes all derived files but keeps the raw data. If `data/raw/vis/` is deleted, `make` downloads it again from the FIVB VIS (20–30 minutes). All random steps (random halves, bootstraps, simulations) use `set.seed(611)`. Code, data steps and checks are described in `README.md`.
+
+**References.**
+
+- FIVB (2024). *VNL 2024 Technical and Data Report* (Y. Zhechev).
+- FIVB (2025). *VNL 2025 Technical and Data Report* (Y. Zhechev).
+- Miller, J. B. and Sanjurjo, A. (2018). Surprised by the hot hand fallacy? A truth in the law of small numbers. *Econometrica*, 86(6), 2019–2047.

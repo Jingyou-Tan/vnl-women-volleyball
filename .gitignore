@@ -1,0 +1,16 @@
+# Rebuildable outputs (recreate with `make`). The raw data in data/raw/ are
+# tracked so the project builds without downloading anything.
+data/clean/
+results/
+models/
+figures/
+report_files/
+
+# R / RStudio
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+
+# OS
+.DS_Store
