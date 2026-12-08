@@ -133,7 +133,7 @@ pa <- ggplot(serve_long, aes(x = stage, y = est, colour = what)) +
   geom_pointrange(aes(ymin = lo, ymax = hi), position = position_dodge(width = 0.4), size = 0.4, linewidth = 0.8) +
   scale_colour_manual(values = c("Serve errors" = col_orange, "Aces" = col_blue), name = NULL) +
   scale_y_continuous(labels = \(x) sprintf("%+.0f pts", 100 * x)) +
-  labs(title = "A. Servers play it safe",
+  labs(title = "A. Serve outcomes at crunch time",
        subtitle = "Rate at crunch time minus the same server's\nrate in the rest of the set (95% CI)",
        x = NULL, y = "Change in rate per serve") +
   theme_vnl()
@@ -145,7 +145,7 @@ pb <- so_tab |>
   geom_pointrange(aes(y = observed, ymin = observed_lo, ymax = observed_hi), colour = col_blue, size = 0.4, linewidth = 0.8) +
   coord_cartesian(ylim = c(0.5, 0.7)) +
   scale_y_continuous(labels = scales::percent) +
-  labs(title = "B. ...and the rally ends up the same",
+  labs(title = "B. Side-out rate by stage",
        subtitle = "Blue: real side-out rate (95% CI). Grey: expected\nfrom the same teams in the rest of the match",
        x = NULL, y = "Receiving team wins the rally") +
   theme_vnl()
@@ -156,7 +156,7 @@ pc <- ggplot(pairs, aes(x = clutch, y = clutch_next)) +
   geom_smooth(method = "lm", formula = y ~ x, se = FALSE, colour = col_orange, linewidth = 0.8) +
   scale_x_continuous(labels = \(x) sprintf("%+.0f", 100 * x)) +
   scale_y_continuous(labels = \(x) sprintf("%+.0f", 100 * x)) +
-  labs(title = "C. Clutch does not carry over",
+  labs(title = "C. Clutch score in consecutive seasons",
        subtitle = sprintf("Team clutch score, one season vs the next\nr = %.2f (95%% CI %.2f to %.2f), %d pairs",
                           rho["est"], rho["lo"], rho["hi"], nrow(pairs)),
        x = "Clutch score this season (pts per 100 crunch rallies)",

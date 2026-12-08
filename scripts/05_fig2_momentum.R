@@ -209,7 +209,7 @@ pa <- run_tab |>
   geom_errorbar(aes(ymin = sim_lo, ymax = sim_hi), width = 0.35, colour = col_orange, linewidth = 0.8) +
   geom_point(aes(y = sim_mean), colour = col_orange, size = 2) +
   scale_y_log10(labels = scales::comma) +
-  labs(title = "A. Runs are as long as chance predicts",
+  labs(title = "A. Number of runs: real vs simulated",
        subtitle = "Bars: real runs. Orange: simulation with\nindependent rallies (mean, 95% range)",
        x = "Run of at least ... points in a row", y = "Number of runs (log scale)") +
   theme_vnl()
@@ -225,8 +225,8 @@ pb <- ggplot(pb_data, aes(x = factor(label, levels = streak_tab$label), y = rate
   scale_colour_manual(values = c("Real" = col_blue,
                                  "Expected from the match-up alone" = col_orange), name = NULL) +
   scale_y_continuous(labels = scales::percent) +
-  labs(title = "B. Long runs are harder to stop...",
-       subtitle = "...because they happen in lopsided match-ups",
+  labs(title = "B. Side-out rate during a run",
+       subtitle = "Real rate and rate expected from the match-up",
        x = "Opponent has won the last ... rallies", y = "Receiving team wins the rally") +
   theme_vnl()
 
@@ -237,10 +237,10 @@ pc <- ggplot(pc_data, aes(x = factor(label, levels = label))) +
   geom_hline(yintercept = 0, colour = ink_soft, linewidth = 0.4) +
   geom_point(aes(y = effect), colour = col_blue, size = 2.6) +
   annotate("text", x = 0.55, y = max(pc_data$hi, pc_data$effect) * 0.95, hjust = 0, size = 3,
-           colour = ink_soft, label = "above 0: the team on the run\nwins more than chance predicts") +
+           colour = ink_soft, label = "above 0: team on the run wins\nmore than expected") +
   scale_y_continuous(labels = \(x) sprintf("%+.0f", 100 * x)) +
-  labs(title = "C. What is left is small",
-       subtitle = "Momentum effect, real data vs simulation.\nGrey: 95% range if rallies are independent",
+  labs(title = "C. Momentum effect",
+       subtitle = "Real minus simulated (observed - expected).\nGrey: 95% range with independent rallies",
        x = "Team on the run has won the last ... rallies",
        y = "Extra rallies won per 100") +
   theme_vnl()

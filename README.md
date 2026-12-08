@@ -1,19 +1,19 @@
-# Runs, Timeouts and Crunch Time: Testing Volleyball Folk Wisdom on 150,000 Rallies of the Women's Nations League
+# Testing FIVB Performance Claims with Rally-Level Data: Women's Volleyball Nations League, 2018–2026
 
 BIOS 611 final project.
 
-**Question.** The FIVB's annual *VNL Technical and Data Report* (2024 and 2025 editions) makes four claims about what wins matches: efficient serving drives success, medal teams build long scoring runs (momentum), timeouts work best after 1–3 lost rallies, and performance under pressure ("crunch time") is decisive. Its evidence is a correlation across the 16–18 teams of one season, which cannot separate these claims from "better teams win more rallies". We built a rally-by-rally dataset of every women's VNL match from 2018 to 2026 and tested each claim with a comparison that holds the teams and players fixed.
+**Question.** The FIVB *VNL Technical and Data Reports* (2024, 2025) state that efficient serving drives success, that medal teams build long scoring runs, that timeouts work best after 1–3 lost rallies, and that performance at crunch time is decisive. Their evidence is a correlation across the 16–18 teams of one season, which cannot separate these claims from the fact that stronger teams win more rallies. We test each claim on rally-level data, comparing teams and players with themselves.
 
-**Data.** The official FIVB Volleyball Information System (VIS) live records of 928 women's VNL matches, 2018–2026 (the 2020 edition was cancelled). After cleaning this gives 151,800 rallies in 3,473 sets. Each rally has the server, winner, score, both line-ups, every touch (skill and grade) and any timeout called before it. The records come from the public VIS web service `https://www.fivb.org/Vis2009/XmlRequest.asmx` (requests `GetVolleyMatchList` and `GetVolleyLive`).
+**Data.** FIVB Volleyball Information System (VIS) live records of 928 women's VNL matches, 2018–2026 (no 2020 edition), obtained from the public web service `https://www.fivb.org/Vis2009/XmlRequest.asmx` (`GetVolleyMatchList`, `GetVolleyLive`). After cleaning: 151,800 rallies in 3,473 sets, each with server, winner, score, line-ups, touches (skill and grade) and timeouts.
 
-**What the report shows.** `report.html` has four figures, each with an interpretation:
+**Report.** `report.html` contains four figures, each with method, results and interpretation:
 
-1. **Serve risk.** What each first contact (ace, reception grade, serve error) is worth. Within the same team, do servers who miss more win more or fewer rallies on their serve? The answer uses cross-fitting to remove the mechanical link between errors and lost rallies.
-2. **Momentum.** Are runs longer, and harder to stop, than if rallies were independent? The real data are compared with 500 simulated copies of every set that keep the real match-ups and scoring rules.
-3. **Timeouts.** Does the receiving team win the next rally more often after its own timeout, compared with the same run length and the same server without a timeout?
-4. **Crunch time.** Do servers change their behaviour at the end of tight sets, does the rally outcome change, and is team "clutch" performance repeatable from season to season?
+1. **Serve risk.** Rally outcome by first contact; within-team relationship between serve error rate and rallies won on serve (cross-fitted to remove the direct link between errors and lost rallies).
+2. **Momentum.** Run lengths and side-out rates during runs, compared with 500 simulated copies of every set with independent rallies.
+3. **Timeouts.** Side-out rate on the next rally after a timeout, compared with the same run length and the same server without a timeout.
+4. **Crunch time.** Serve behaviour and side-out rate at crunch time, and season-to-season repeatability of team clutch performance.
 
-Before the figures, a "Data" section explains the source, how the touch codes were decoded, a validation of our touch counts against an independent box score for all 668 matches of 2021–2026, and the cleaning steps (video-challenge corrections, server assignment, set-by-set score checks) with their counts.
+A data section describes the source, the decoding of touch codes, a validation against independent box scores for all 668 matches of 2021–2026, and each cleaning step with counts.
 
 ## Using this repository
 

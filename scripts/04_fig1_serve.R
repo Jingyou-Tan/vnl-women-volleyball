@@ -128,7 +128,7 @@ pa <- ggplot(outcomes) +
   scale_x_continuous(labels = NULL, breaks = NULL) +
   scale_y_continuous(labels = scales::percent, limits = c(-0.12, 1.08), breaks = seq(0, 1, 0.25)) +
   guides(fill = guide_legend(nrow = 2)) +
-  labs(title = "A. What the first contact is worth",
+  labs(title = "A. Rally outcome by first contact",
        subtitle = "Width: share of serves. Height: receiving team\nwins the rally",
        x = NULL, y = "Receiving team wins the rally") +
   theme_vnl()
@@ -140,7 +140,7 @@ pb <- ggplot(servers, aes(x = error_c, y = brk_c)) +
   scale_size_area(max_size = 3, guide = "none") +
   scale_x_continuous(labels = \(x) sprintf("%+.0f", 100 * x)) +
   scale_y_continuous(labels = \(x) sprintf("%+.0f", 100 * x)) +
-  labs(title = "B. Servers who miss more win less",
+  labs(title = "B. Serve errors and rallies won on serve",
        subtitle = "Each dot: one server in one season, compared\nwith her teammates (points per 100 serves)",
        x = "Serve error rate vs teammates", y = "Rallies won on serve vs teammates") +
   theme_vnl()
@@ -151,7 +151,7 @@ pc <- slopes |>
   geom_vline(xintercept = 0, colour = ink_soft, linewidth = 0.4) +
   geom_pointrange(aes(xmin = lo, xmax = hi), colour = col_blue, size = 0.45, linewidth = 0.9) +
   geom_text(aes(label = sprintf("%+.2f", slope)), nudge_y = 0.28, size = 3.2, colour = ink) +
-  labs(title = "C. What one extra serve error buys",
+  labs(title = "C. Effect of one additional serve error",
        subtitle = "Change per extra error, cross-fitted and\ncorrected for noise (95% CI)",
        x = "Change per extra serve error", y = NULL) +
   theme_vnl()

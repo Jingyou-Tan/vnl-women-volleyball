@@ -122,7 +122,7 @@ pa <- ggplot(usage, aes(x = k_label, y = rate)) +
   geom_col(fill = col_grey, width = 0.65) +
   geom_text(aes(label = scales::comma(timeouts)), vjust = -0.4, colour = ink_soft, size = 3.2) +
   scale_y_continuous(labels = scales::percent, expand = expansion(mult = c(0, 0.12))) +
-  labs(title = "A. When coaches call timeouts",
+  labs(title = "A. Timeout frequency by run length",
        subtitle = "Share of rallies with a timeout just before\n(numbers: timeouts)",
        x = "Opponent has won the last ... rallies", y = "Timeout called") +
   theme_vnl()
@@ -143,7 +143,7 @@ pc <- ggplot(effect, aes(x = k_label, y = effect)) +
                       colour = k_label == "All runs"), size = 0.4, linewidth = 0.8) +
   scale_colour_manual(values = c(`TRUE` = ink, `FALSE` = col_grey), guide = "none") +
   scale_y_continuous(labels = \(x) sprintf("%+.0f pts", 100 * x)) +
-  labs(title = "C. Timeout effect after adjustment",
+  labs(title = "C. Adjusted timeout effect",
        subtitle = "Adjusted for run length and server;\nblack: all runs pooled (95% CI)",
        x = "Opponent has won the last ... rallies", y = "Change in side-out rate") +
   theme_vnl()
